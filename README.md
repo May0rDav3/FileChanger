@@ -2,7 +2,7 @@
   <img src="assets/brand/dv3-logo.png" alt="Dv3" width="360">
 </p>
 
-<h1 align="center">Dv3 FileChanger <sub>by David McKenzie</sub></h1>
+<h1 align="center">Dv3 FileChanger <br/><sub>by David McKenzie</sub></h1>
 
 <p align="center">
   <b>Precision find &amp; replace for files, folders and archives.</b><br>
