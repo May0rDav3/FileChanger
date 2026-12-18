@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "name": "Release config (XPath)",
+  "mode": "XPath",
+  "options": {
+    "matchCase": true,
+    "wholeWord": false,
+    "multiline": true,
+    "dotMatchesNewline": false,
+    "regexReplacementEscapes": true
+  },
+  "pairs": [
+    {
+      "enabled": true,
+      "find": "//appSettings/add[@key='Server']/@value",
+      "replace": "new-sql-01.corp.local"
+    },
+    {
+      "enabled": true,
+      "find": "//add[@key='Environment']/@value",
+      "replace": "Production"
+    }
+  ],
+  "created": "2026-12-18T03:16:41.6431062-05:00",
+  "modified": "2026-12-18T03:16:41.6431944-05:00"
+}

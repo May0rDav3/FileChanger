@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+.vs/
+.vscode/
+*.user
+*.suo
+TestResults/
+*.dv3tmp
+*_backup/

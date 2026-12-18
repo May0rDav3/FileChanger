@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "name": "Server migration",
+  "mode": "Regex",
+  "options": {
+    "matchCase": true,
+    "wholeWord": false,
+    "multiline": true,
+    "dotMatchesNewline": false,
+    "regexReplacementEscapes": true
+  },
+  "pairs": [
+    {
+      "enabled": true,
+      "find": "old-sql-(\\d+)\\.corp\\.local",
+      "replace": "new-sql-$1.corp.local"
+    },
+    {
+      "enabled": true,
+      "find": "Staging",
+      "replace": "Production"
+    },
+    {
+      "enabled": true,
+      "find": "DEBUG",
+      "replace": "INFO"
+    }
+  ],
+  "created": "2026-12-18T03:16:41.3231331-05:00",
+  "modified": "2026-12-18T03:16:41.3324564-05:00"
+}

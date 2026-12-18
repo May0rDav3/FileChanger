@@ -1,0 +1,723 @@
+<Window x:Class="Dv3.FileChanger.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Dv3.FileChanger.App.ViewModels"
+        xmlns:inf="clr-namespace:Dv3.FileChanger.App.Infrastructure"
+        xmlns:ctl="clr-namespace:Dv3.FileChanger.App.Controls"
+        xmlns:core="clr-namespace:Dv3.FileChanger.Core.Models;assembly=Dv3.FileChanger.Core"
+        xmlns:ae="http://icsharpcode.net/sharpdevelop/avalonedit"
+        Title="{Binding WindowTitle}" Icon="/Assets/app.ico"
+        Width="1480" Height="920" MinWidth="1120" MinHeight="720"
+        Background="{StaticResource Bg0}" Foreground="{StaticResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="12.5"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        WindowStartupLocation="CenterScreen" AllowDrop="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <inf:BoolToVisibility x:Key="BoolVis"/>
+        <inf:BoolToVisibility x:Key="BoolVisInv" Invert="True"/>
+        <inf:NotEmptyToVisibility x:Key="NotEmptyVis"/>
+        <inf:NotEmptyToVisibility x:Key="EmptyVis" Invert="True"/>
+        <inf:LevelToBrush x:Key="LevelBrush"/>
+        <inf:InverseBool x:Key="Not"/>
+        <inf:ModeIcon x:Key="ModeIcon"/>
+
+        <!-- Result tree templates -->
+        <HierarchicalDataTemplate DataType="{x:Type vm:ResultFileViewModel}" ItemsSource="{Binding Children}">
+            <Grid Margin="0,1,6,1" ToolTip="{Binding Item.Display}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="Glyph" Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Text2}" HorizontalAlignment="Left"/>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource Text}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding Location}" Foreground="{StaticResource Text3}" Margin="8,0,8,0" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Border Grid.Column="3" Style="{StaticResource Badge}">
+                    <TextBlock Text="{Binding CountLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentHi}"/>
+                </Border>
+            </Grid>
+            <HierarchicalDataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsArchiveEntry}" Value="True">
+                    <Setter TargetName="Glyph" Property="Text" Value="&#xF012;"/>
+                    <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource AccentHi}"/>
+                </DataTrigger>
+            </HierarchicalDataTemplate.Triggers>
+        </HierarchicalDataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:ResultHitViewModel}">
+            <Grid Margin="0,0,6,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="64"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Location}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource Text3}" VerticalAlignment="Center"/>
+                <Border Grid.Column="1" Background="{StaticResource Bg4}" CornerRadius="4" Padding="5,0" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PairLabel}" FontSize="10.5" Foreground="{StaticResource Text2}"/>
+                </Border>
+                <ctl:HighlightTextBlock Grid.Column="2" FontFamily="{StaticResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                        SourceText="{Binding Hit.LineText}" HighlightStart="{Binding Hit.LineOffset}" HighlightLength="{Binding Hit.Length}"
+                                        Replacement="{Binding Hit.ReplacementText}"
+                                        ShowReplacement="{Binding DataContext.ShowReplacementPreview, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            </Grid>
+        </DataTemplate>
+
+        <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="SideSection" TargetType="StackPanel">
+            <Setter Property="Margin" Value="0,0,0,22"/>
+        </Style>
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="F3" Command="{Binding FindNextCommand}"/>
+        <KeyBinding Key="F3" Modifiers="Shift" Command="{Binding FindPreviousCommand}"/>
+        <KeyBinding Key="F5" Command="{Binding FindAllCommand}"/>
+        <KeyBinding Key="F" Modifiers="Ctrl+Shift" Command="{Binding FindAllCommand}"/>
+        <KeyBinding Key="R" Modifiers="Ctrl" Command="{Binding ReplaceCommand}"/>
+        <KeyBinding Key="R" Modifiers="Ctrl+Shift" Command="{Binding ReplaceAllCommand}"/>
+        <KeyBinding Key="N" Modifiers="Ctrl" Command="{Binding NewListCommand}"/>
+        <KeyBinding Key="L" Modifiers="Ctrl" Command="{Binding LoadListCommand}"/>
+        <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding SaveListCommand}"/>
+        <KeyBinding Key="S" Modifiers="Ctrl+Shift" Command="{Binding SaveListAsCommand}"/>
+        <KeyBinding Key="O" Modifiers="Ctrl" Command="{Binding BrowseTargetCommand}"/>
+        <KeyBinding Key="Return" Modifiers="Ctrl" Command="{Binding AddPairCommand}"/>
+        <KeyBinding Key="Escape" Command="{Binding CancelCommand}"/>
+    </Window.InputBindings>
+
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="30"/>
+        </Grid.RowDefinitions>
+
+        <!-- ambient glow behind everything -->
+        <Border Grid.RowSpan="3" Background="{StaticResource AmbientGlow}" IsHitTestVisible="False"/>
+
+        <!-- ================================================================ TITLE BAR -->
+        <Grid Grid.Row="0" Background="#B3080A0F">
+            <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource SwooshLine}" Opacity="0.55"/>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize" ToolTip="Minimize"/>
+                    <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize" ToolTip="Maximize"/>
+                    <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="OnClose" ToolTip="Close"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <Image Source="/Assets/dv3-logo.png" Height="28" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="FileChanger" FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Steel}" VerticalAlignment="Center"/>
+                    <TextBlock Text="by David McKenzie" FontSize="11" Foreground="{StaticResource Text3}" VerticalAlignment="Center" Margin="8,2,22,0"/>
+
+                    <Menu VerticalAlignment="Center">
+                        <MenuItem Header="_File">
+                            <MenuItem Header="Choose _File…" InputGestureText="Ctrl+O" Click="OnBrowseFile">
+                                <MenuItem.Icon><TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Choose F_older…" Click="OnBrowseFolder">
+                                <MenuItem.Icon><TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Choose _Archive…" Click="OnBrowseArchive">
+                                <MenuItem.Icon><TextBlock Text="&#xF012;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="_Recent targets" ItemsSource="{Binding RecentTargets}">
+                                <MenuItem.Icon><TextBlock Text="&#xE81C;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding}"/>
+                                        <Setter Property="Command" Value="{Binding DataContext.OpenRecentTargetCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        <Setter Property="CommandParameter" Value="{Binding}"/>
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Header="E_xit" InputGestureText="Alt+F4" Command="{Binding ExitCommand}"/>
+                        </MenuItem>
+                        <MenuItem Header="_Lists">
+                            <MenuItem Header="_New List" InputGestureText="Ctrl+N" Command="{Binding NewListCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE710;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="_Load List…" InputGestureText="Ctrl+L" Command="{Binding LoadListCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="_Save List" InputGestureText="Ctrl+S" Command="{Binding SaveListCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Save List _As…" InputGestureText="Ctrl+Shift+S" Command="{Binding SaveListAsCommand}"/>
+                            <MenuItem Header="_Rename List…" Command="{Binding RenameListCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE8AC;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Header="Add _Pair" InputGestureText="Ctrl+Enter" Command="{Binding AddPairCommand}"/>
+                            <MenuItem Header="_Clear All Pairs" Command="{Binding ClearPairsCommand}"/>
+                        </MenuItem>
+                        <MenuItem Header="_Tools">
+                            <MenuItem x:Name="FindReplaceMenu" Header="_Find &amp; Replace" SubmenuOpened="OnFindReplaceMenuOpened">
+                                <MenuItem.Icon><TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                                <MenuItem Header="…"/>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Header="Find _All" InputGestureText="F5" Command="{Binding FindAllCommand}"/>
+                            <MenuItem Header="Find _Next" InputGestureText="F3" Command="{Binding FindNextCommand}"/>
+                            <MenuItem Header="Find _Previous" InputGestureText="Shift+F3" Command="{Binding FindPreviousCommand}"/>
+                            <MenuItem Header="_Replace" InputGestureText="Ctrl+R" Command="{Binding ReplaceCommand}"/>
+                            <MenuItem Header="Replace A_ll" InputGestureText="Ctrl+Shift+R" Command="{Binding ReplaceAllCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Copy as _Command Line" Command="{Binding CopyCommandLineCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE756;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Show replacement in results" IsCheckable="True" IsChecked="{Binding ShowReplacementPreview}"/>
+                            <MenuItem Header="_Settings…" Command="{Binding OpenSettingsCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE713;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuItem>
+                        <MenuItem Header="_Help">
+                            <MenuItem Header="_Cheat Sheet" Command="{Binding CheatSheetCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE82D;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="_Start Screen" Click="OnShowWelcome">
+                                <MenuItem.Icon><TextBlock Text="&#xE80F;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="_Online Documentation" Click="OnDocs">
+                                <MenuItem.Icon><TextBlock Text="&#xE897;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem Header="_About Dv3 FileChanger" Command="{Binding AboutCommand}">
+                                <MenuItem.Icon><TextBlock Text="&#xE946;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuItem>
+                    </Menu>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+
+        <!-- ================================================================ BODY -->
+        <Grid x:Name="Body" Grid.Row="1" Margin="12,12,12,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ============================== SIDEBAR -->
+            <Border Style="{StaticResource Panel}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,18,16,10">
+                    <StackPanel>
+                        <!-- TARGET -->
+                        <StackPanel Style="{StaticResource SideSection}">
+                            <TextBlock Text="TARGET" Style="{StaticResource SectionTitle}"/>
+                            <Border Style="{StaticResource SegmentHost}" Margin="0,0,0,12">
+                                <UniformGrid Columns="3">
+                                    <RadioButton Style="{StaticResource Segment}" IsChecked="{Binding IsFileKind}" GroupName="kind">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="File"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource Segment}" IsChecked="{Binding IsFolderKind}" GroupName="kind">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Folder"/></StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource Segment}" IsChecked="{Binding IsArchiveKind}" GroupName="kind">
+                                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xF012;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Archive"/></StackPanel>
+                                    </RadioButton>
+                                </UniformGrid>
+                            </Border>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Margin="6,0,0,0" Padding="10,7" Command="{Binding BrowseTargetCommand}" ToolTip="Browse">
+                                    <TextBlock Text="&#xED25;" Style="{StaticResource Icon}"/>
+                                </Button>
+                                <TextBox Text="{Binding TargetPath, UpdateSourceTrigger=LostFocus}" Tag="{Binding TargetPlaceholder}" Style="{StaticResource CodeBox}" FontSize="12"
+                                         ToolTip="{Binding TargetPath}"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Hint}" Margin="2,7,0,0" Text="Tip: drag a file, folder, archive or .dv3fr list onto the window."/>
+                        </StackPanel>
+
+                        <!-- FILTERS -->
+                        <StackPanel Style="{StaticResource SideSection}" Visibility="{Binding ShowFilters, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="FILTER" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="Include files matching" Style="{StaticResource Label}"/>
+                            <TextBox Text="{Binding Include, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="*.config;*settings*.*" Style="{StaticResource CodeBox}" Margin="0,0,0,10"
+                                     ToolTip="Wildcards separated by ;  —  *.config   *inthefilename*.*   conf/*.xml"/>
+                            <TextBlock Text="Exclude" Style="{StaticResource Label}"/>
+                            <TextBox Text="{Binding Exclude, UpdateSourceTrigger=PropertyChanged, Delay=300}" Tag="*.dll;bin/;obj/" Style="{StaticResource CodeBox}" Margin="0,0,0,12"
+                                     ToolTip="Files to skip. A pattern ending in / skips folders with that name."/>
+                            <CheckBox Content="Include sub-folders" IsChecked="{Binding Recurse}" Visibility="{Binding IsFolderKind, Converter={StaticResource BoolVis}}"/>
+                        </StackPanel>
+
+                        <!-- OUTPUT -->
+                        <StackPanel Style="{StaticResource SideSection}">
+                            <TextBlock Text="OUTPUT" Style="{StaticResource SectionTitle}"/>
+                            <RadioButton Content="Change in place" IsChecked="{Binding InPlace}" GroupName="out" Margin="0,0,0,10"/>
+                            <StackPanel Margin="25,0,0,12" Visibility="{Binding InPlace, Converter={StaticResource BoolVis}}">
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Backup" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <ComboBox ItemsSource="{Binding BackupModes}" SelectedItem="{Binding Backup}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock x:Name="T" Text="Changed files only"/>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding}" Value="Full"><Setter TargetName="T" Property="Text" Value="Everything (full copy)"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding}" Value="None"><Setter TargetName="T" Property="Text" Value="No backup"/></DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </DockPanel>
+                                <TextBlock Text="{Binding BackupHint}" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                            <RadioButton Content="Write changed copies to…" IsChecked="{Binding UseOutput}" GroupName="out" Margin="0,0,0,8"/>
+                            <StackPanel Margin="25,0,0,0" Visibility="{Binding UseOutput, Converter={StaticResource BoolVis}}">
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Margin="6,0,0,0" Padding="10,7" Command="{Binding BrowseOutputCommand}" ToolTip="Browse">
+                                        <TextBlock Text="&#xED25;" Style="{StaticResource Icon}"/>
+                                    </Button>
+                                    <TextBox Text="{Binding OutputPath, UpdateSourceTrigger=LostFocus}" Tag="Output file / folder / archive" Style="{StaticResource CodeBox}" FontSize="12"/>
+                                </DockPanel>
+                                <CheckBox Content="Also copy unchanged files" IsChecked="{Binding CopyUnchanged}" Visibility="{Binding IsFolderKind, Converter={StaticResource BoolVis}}"/>
+                                <TextBlock Text="{Binding BackupHint}" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- ADVANCED -->
+                        <StackPanel Style="{StaticResource SideSection}">
+                            <Expander>
+                                <Expander.Header>
+                                    <TextBlock Text="ADVANCED" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                </Expander.Header>
+                                <StackPanel Margin="0,4,0,0">
+                                    <CheckBox Content="Keep original timestamps" IsChecked="{Binding PreserveTimestamps}" Margin="0,0,0,10"
+                                              ToolTip="Changed files and archive entries keep their 'last modified' date."/>
+                                    <CheckBox Content="Process binary files in folders / archives" IsChecked="{Binding IncludeBinary}" Margin="0,0,0,10"
+                                              ToolTip="Binary files are edited byte-for-byte. A single selected file is always processed."/>
+                                    <CheckBox Content="Include hidden and system files" IsChecked="{Binding IncludeHidden}" Margin="0,0,0,14"/>
+                                    <TextBlock Text="Encoding" Style="{StaticResource Label}"/>
+                                    <ComboBox ItemsSource="{Binding Encodings}" SelectedItem="{Binding ForcedEncoding}"
+                                              ToolTip="Auto-detect recognises BOMs, UTF-8, UTF-16, declared XML encodings and the ANSI code page. Files are always written back in their own encoding."/>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ============================== MAIN AREA -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="400" MinHeight="250"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*" MinHeight="200"/>
+                </Grid.RowDefinitions>
+
+                <!-- RULES -->
+                <Border Style="{StaticResource Panel}">
+                    <DockPanel Margin="20,16,20,12">
+                        <!-- header -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource GhostButton}" Command="{Binding NewListCommand}" ToolTip="New list (Ctrl+N)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="New"/></StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource GhostButton}" Command="{Binding LoadListCommand}" ToolTip="Load list (Ctrl+L)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Load"/></StackPanel>
+                                </Button>
+                                <Button x:Name="SavedListsButton" Style="{StaticResource GhostButton}" Click="OnSavedListsButton" ToolTip="Your saved lists">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Saved"/><TextBlock Text="&#xE70D;" Style="{StaticResource Icon}" FontSize="8" Margin="6,1,0,0"/></StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource GhostButton}" Command="{Binding SaveListCommand}" ToolTip="Save list (Ctrl+S)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Save"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <Border Width="34" Height="34" CornerRadius="9" Background="{StaticResource AccentSoft}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Mode, Converter={StaticResource ModeIcon}}" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource AccentHi}"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource GhostButton}" Padding="0" Command="{Binding RenameListCommand}" ToolTip="Rename list" Cursor="IBeam">
+                                        <TextBlock Text="{Binding ListName}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+                                    </Button>
+                                    <Ellipse Width="7" Height="7" Fill="{StaticResource Warn}" Margin="8,2,0,0" VerticalAlignment="Center" ToolTip="Unsaved changes"
+                                             Visibility="{Binding IsDirty, Converter={StaticResource BoolVis}}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding ListPathLabel}" FontSize="11" Foreground="{StaticResource Text3}" TextTrimming="CharacterEllipsis" MaxWidth="520" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- mode + options -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Border Style="{StaticResource SegmentHost}" DockPanel.Dock="Left">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource Segment}" Content="Standard" IsChecked="{Binding IsStandard}" GroupName="mode" MinWidth="92"/>
+                                    <RadioButton Style="{StaticResource Segment}" Content="Extended" IsChecked="{Binding IsExtended}" GroupName="mode" MinWidth="92"/>
+                                    <RadioButton Style="{StaticResource Segment}" Content="XPath" IsChecked="{Binding IsXPath}" GroupName="mode" MinWidth="80"/>
+                                    <RadioButton Style="{StaticResource Segment}" Content="Regex" IsChecked="{Binding IsRegex}" GroupName="mode" MinWidth="80"/>
+                                </StackPanel>
+                            </Border>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE897;" ToolTip="Cheat sheet" Command="{Binding CheatSheetCommand}"/>
+                            <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                                <ToggleButton Style="{StaticResource Chip}" Content="Match case" IsChecked="{Binding MatchCase}" IsEnabled="{Binding TextOptionsEnabled}"/>
+                                <ToggleButton Style="{StaticResource Chip}" Content="Whole word" IsChecked="{Binding WholeWord}" IsEnabled="{Binding TextOptionsEnabled}"/>
+                                <ToggleButton Style="{StaticResource Chip}" Content="^ $ per line" IsChecked="{Binding Multiline}" Visibility="{Binding RegexOptionsVisible, Converter={StaticResource BoolVis}}"
+                                              ToolTip="^ and $ match at every line break"/>
+                                <ToggleButton Style="{StaticResource Chip}" Content=". matches \n" IsChecked="{Binding DotAll}" Visibility="{Binding RegexOptionsVisible, Converter={StaticResource BoolVis}}"
+                                              ToolTip="The dot also matches line breaks (single-line mode)"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding ModeDescription}" Style="{StaticResource Hint}" Margin="2,2,0,12"/>
+
+                        <!-- footer -->
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button Command="{Binding AddPairCommand}" ToolTip="Add a pair (Ctrl+Enter)" Padding="12,6">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource AccentHi}" Margin="0,0,7,0"/><TextBlock Text="Add pair"/></StackPanel>
+                            </Button>
+                            <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Hint}"
+                                       Text="Pairs run top to bottom · each pair works on the result of the one above"/>
+                        </DockPanel>
+
+                        <!-- column headers -->
+                        <Grid DockPanel.Dock="Top" Margin="8,0,8,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26"/>
+                                <ColumnDefinition Width="30"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="30"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="176"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="2" Text="FIND THIS" Style="{StaticResource SectionTitle}" Margin="2,0,0,0"/>
+                            <TextBlock Grid.Column="4" Text="REPLACE WITH THAT" Style="{StaticResource SectionTitle}" Margin="2,0,0,0"/>
+                        </Grid>
+
+                        <!-- pairs -->
+                        <Border Background="{StaticResource Bg1}" CornerRadius="8" BorderBrush="{StaticResource LineSoft}" BorderThickness="1">
+                            <ScrollViewer x:Name="PairsScroll" VerticalScrollBarVisibility="Auto" Padding="4">
+                                <ItemsControl x:Name="PairsList" ItemsSource="{Binding Pairs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:PairViewModel}">
+                                            <Border x:Name="Row" CornerRadius="6" Padding="4,4" Margin="0,1" Background="Transparent" PreviewGotKeyboardFocus="OnPairFocus" Tag="{Binding}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="30"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="30"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="176"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="Enable / disable this pair"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{StaticResource Text3}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                    <TextBox x:Name="FindBox" Grid.Column="2" Style="{StaticResource CodeBox}" Text="{Binding Find, UpdateSourceTrigger=PropertyChanged}"
+                                                             Tag="{Binding DataContext.FindPlaceholder, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                    <TextBlock Grid.Column="3" Text="&#xE72A;" Style="{StaticResource Icon}" FontSize="11" Foreground="{StaticResource Accent}"/>
+                                                    <TextBox Grid.Column="4" Style="{StaticResource CodeBox}" Text="{Binding Replace, UpdateSourceTrigger=PropertyChanged}"
+                                                             Tag="{Binding DataContext.ReplacePlaceholder, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                    <DockPanel Grid.Column="5" Margin="8,0,0,0">
+                                                        <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" Opacity="0.35">
+                                                            <Button Style="{StaticResource IconButton}" Width="26" Content="&#xE74A;" ToolTip="Move up"
+                                                                    Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                                            <Button Style="{StaticResource IconButton}" Width="26" Content="&#xE74B;" ToolTip="Move down"
+                                                                    Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                                            <Button Style="{StaticResource IconButton}" Width="26" Content="&#xE8C8;" ToolTip="Duplicate"
+                                                                    Command="{Binding DataContext.DuplicatePairCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                                            <Button Style="{StaticResource IconButton}" Width="26" Content="&#xE74D;" ToolTip="Remove"
+                                                                    Command="{Binding DataContext.RemovePairCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                                        </StackPanel>
+                                                        <Grid VerticalAlignment="Center">
+                                                            <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="{StaticResource Err}" HorizontalAlignment="Left"
+                                                                       ToolTip="{Binding Error}" Visibility="{Binding HasError, Converter={StaticResource BoolVis}}"/>
+                                                            <Border Style="{StaticResource Badge}" HorizontalAlignment="Left" Visibility="{Binding HitLabel, Converter={StaticResource NotEmptyVis}}">
+                                                                <TextBlock Text="{Binding HitLabel}" FontSize="10.5" Foreground="{StaticResource AccentHi}"/>
+                                                            </Border>
+                                                        </Grid>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="{StaticResource AccentSofter}"/>
+                                                    <Setter TargetName="Actions" Property="Opacity" Value="1"/>
+                                                </DataTrigger>
+                                                <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Actions" Property="Opacity" Value="1"/>
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding Enabled}" Value="False">
+                                                    <Setter TargetName="Row" Property="Opacity" Value="0.45"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                    <Setter TargetName="FindBox" Property="BorderBrush" Value="{StaticResource Err}"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </DockPanel>
+                </Border>
+
+                <GridSplitter Grid.Row="1" Height="12" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeBehavior="PreviousAndNext" Background="Transparent" Cursor="SizeNS" Opacity="0" ToolTip="Drag to resize"/>
+
+                <!-- ACTION BAR -->
+                <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="14,10">
+                    <Grid>
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                <Button Style="{StaticResource ActionButton}" Command="{Binding FindPreviousCommand}" ToolTip="Find previous (Shift+F3)" Padding="10,8" Margin="0,0,4,0">
+                                    <TextBlock Text="&#xE72B;" Style="{StaticResource Icon}" FontSize="12"/>
+                                </Button>
+                                <Button Style="{StaticResource ActionButton}" Command="{Binding FindNextCommand}" ToolTip="Find / Find next (F3)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Find Next"/></StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource ActionButton}" Command="{Binding FindAllCommand}" ToolTip="Find every match (F5)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B3;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Find All"/></StackPanel>
+                                </Button>
+                                <Border Width="1" Margin="8,4,16,4" Background="{StaticResource Line}"/>
+                                <Button Style="{StaticResource ActionButton}" Command="{Binding ReplaceCommand}" ToolTip="Replace the selected match and move to the next (Ctrl+R)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AB;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Replace"/></StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PrimaryButton}" Padding="18,8" Command="{Binding ReplaceAllCommand}" ToolTip="Replace every match (Ctrl+Shift+R)">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Replace All"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <Button DockPanel.Dock="Right" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" Padding="12,7" Margin="12,0,0,0">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="11" Margin="0,0,6,0"/><TextBlock Text="Cancel"/></StackPanel>
+                            </Button>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="20,0,0,0">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="{Binding StatusLevel, Converter={StaticResource LevelBrush}}" VerticalAlignment="Center">
+                                        <Ellipse.Effect><DropShadowEffect Color="#1E8FFF" BlurRadius="8" ShadowDepth="0" Opacity="0.6"/></Ellipse.Effect>
+                                    </Ellipse>
+                                    <TextBlock Text="{Binding Status}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource Text}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding StatusDetail}" FontSize="11.5" Foreground="{StaticResource Text3}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="420" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <ProgressBar VerticalAlignment="Bottom" Margin="-14,0,-14,-10" Value="{Binding Progress}" IsIndeterminate="{Binding Indeterminate}"
+                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}"/>
+                    </Grid>
+                </Border>
+
+                <!-- RESULTS + PREVIEW -->
+                <Border Grid.Row="4" Style="{StaticResource Panel}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="5*" MinWidth="320"/>
+                            <ColumnDefinition Width="1"/>
+                            <ColumnDefinition Width="6*" MinWidth="320"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TabControl SelectedIndex="{Binding SelectedTab}">
+                            <TabItem>
+                                <TabItem.Header>
+                                    <TextBlock Text="{Binding ResultsHeader}"/>
+                                </TabItem.Header>
+                                <Grid>
+                                    <TreeView x:Name="ResultsTree" ItemsSource="{Binding Results}" Padding="0,6" MouseDoubleClick="OnResultDoubleClick">
+                                        <TreeView.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Show in Explorer" Command="{Binding RevealCommand}" CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="Replace this match" Command="{Binding ReplaceCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Clear results" Command="{Binding ClearResultsCommand}"/>
+                                            </ContextMenu>
+                                        </TreeView.ContextMenu>
+                                    </TreeView>
+                                    <Border VerticalAlignment="Top" Margin="10,8,10,0" Padding="10,6" CornerRadius="6" Background="#26FFB547" BorderBrush="#66FFB547" BorderThickness="1"
+                                            Visibility="{Binding ResultsStale, Converter={StaticResource BoolVis}}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Refresh" Command="{Binding FindAllCommand}" Foreground="{StaticResource Warn}" Padding="6,2"/>
+                                            <TextBlock Text="Settings changed – these results may be out of date." Foreground="{StaticResource Warn}" VerticalAlignment="Center" FontSize="12"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"
+                                                Visibility="{Binding Results.Count, Converter={StaticResource EmptyVis}}">
+                                        <TextBlock Text="&#xE721;" Style="{StaticResource Icon}" FontSize="34" Foreground="#2A3448"/>
+                                        <TextBlock Text="No results yet" HorizontalAlignment="Center" FontSize="14" Foreground="{StaticResource Text2}" Margin="0,12,0,4"/>
+                                        <TextBlock Text="Press Find All (F5) or Find Next (F3)" HorizontalAlignment="Center" Foreground="{StaticResource Text3}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </TabItem>
+                            <TabItem>
+                                <TabItem.Header>
+                                    <TextBlock Text="{Binding LogBadge}"/>
+                                </TabItem.Header>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Content="Clear" Command="{Binding ClearLogCommand}" Margin="0,0,8,6"/>
+                                    <ListBox ItemsSource="{Binding Log}" Padding="6" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="6,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="22"/>
+                                                        <ColumnDefinition Width="62"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,2,0,0"
+                                                               Foreground="{Binding Level, Converter={StaticResource LevelBrush}}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Time}" Foreground="{StaticResource Text3}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"/>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{StaticResource Text}"/>
+                                                        <TextBlock Text="{Binding Item}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Text3}" FontSize="11.5"
+                                                                   Visibility="{Binding Item, Converter={StaticResource NotEmptyVis}}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </TabItem>
+                        </TabControl>
+
+                        <GridSplitter Grid.Column="1" Width="7" Margin="-3,0" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Cursor="SizeWE"/>
+
+                        <!-- PREVIEW -->
+                        <DockPanel Grid.Column="2">
+                            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource LineSoft}" BorderThickness="0,0,0,1" Padding="16,0,10,0" Height="38">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CurrentPosition}" Foreground="{StaticResource Text3}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource IconButton}" Content="&#xE70E;" ToolTip="Previous match (Shift+F3)" Command="{Binding FindPreviousCommand}"/>
+                                        <Button Style="{StaticResource IconButton}" Content="&#xE70D;" ToolTip="Next match (F3)" Command="{Binding FindNextCommand}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="&#xE7B3;" Style="{StaticResource Icon}" FontSize="13" Foreground="{StaticResource Text3}" Margin="0,0,10,0"/>
+                                    <TextBlock Text="{Binding PreviewTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource Text}" Margin="0,0,12,0"/>
+                                    <TextBlock Text="{Binding PreviewInfo}" VerticalAlignment="Center" Foreground="{StaticResource Text3}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Border>
+                            <Grid>
+                                <ae:TextEditor x:Name="Editor" IsReadOnly="True" ShowLineNumbers="True" FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                               Background="Transparent" Foreground="{StaticResource Text}" LineNumbersForeground="#3E4A62" Padding="8,6,0,0"
+                                               HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" WordWrap="False"/>
+                                <StackPanel x:Name="PreviewEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock Text="&#xE7B3;" Style="{StaticResource Icon}" FontSize="34" Foreground="#2A3448"/>
+                                    <TextBlock Text="Preview" HorizontalAlignment="Center" FontSize="14" Foreground="{StaticResource Text2}" Margin="0,12,0,4"/>
+                                    <TextBlock Text="Select a result to see it in context" HorizontalAlignment="Center" Foreground="{StaticResource Text3}"/>
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ================================================================ STATUS BAR -->
+        <Border Grid.Row="2" Background="#99070A0F" BorderBrush="{StaticResource LineSoft}" BorderThickness="0,1,0,0">
+            <DockPanel Margin="16,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Foreground="{StaticResource Text3}" FontSize="11.5">
+                        <Run Text="{Binding Mode, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Pairs.Count, Mode=OneWay}"/><Run Text=" pair(s)  ·  "/><Run Text="{Binding Kind, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Text="v1.0" Foreground="{StaticResource Text3}" FontSize="11.5" Margin="18,0,0,0"/>
+                </StackPanel>
+                <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource Text3}" TextTrimming="CharacterEllipsis">
+                    <Run Text="&#xE8B7;" FontFamily="{StaticResource IconFont}"/><Run Text="  "/><Run Text="{Binding TargetPath, Mode=OneWay}"/>
+                </TextBlock>
+            </DockPanel>
+        </Border>
+
+        <!-- ================================================================ DROP OVERLAY -->
+        <Border x:Name="DropOverlay" Grid.RowSpan="3" Background="#CC05070B" Visibility="Collapsed" IsHitTestVisible="False">
+            <Border Margin="40" CornerRadius="18" BorderBrush="{StaticResource Accent}" BorderThickness="2" Effect="{StaticResource GlowBlue}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="&#xE896;" Style="{StaticResource Icon}" FontSize="48" Foreground="{StaticResource AccentHi}"/>
+                    <TextBlock x:Name="DropText" Text="Drop to select" FontFamily="{StaticResource DisplayFont}" FontSize="22" Foreground="{StaticResource Text}" Margin="0,16,0,0" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- ================================================================ WELCOME -->
+        <Grid x:Name="Welcome" Grid.RowSpan="3" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}}">
+            <Border Background="#E605070B"/>
+            <Border Width="880" VerticalAlignment="Center" HorizontalAlignment="Center" Background="{StaticResource Bg1}" CornerRadius="18"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" Effect="{StaticResource Shadow}">
+                <Grid>
+                    <Border CornerRadius="18" IsHitTestVisible="False">
+                        <Border.Background>
+                            <RadialGradientBrush Center="0.5,0.1" GradientOrigin="0.5,0.1" RadiusX="0.7" RadiusY="0.6">
+                                <GradientStop Color="#301E8FFF" Offset="0"/>
+                                <GradientStop Color="#001E8FFF" Offset="1"/>
+                            </RadialGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE8BB;" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Command="{Binding DismissWelcomeCommand}" ToolTip="Close"/>
+                    <StackPanel Margin="48,36,48,34">
+                        <Image Source="/Assets/dv3-logo.png" Height="132" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="FileChanger" HorizontalAlignment="Center" FontFamily="{StaticResource DisplayFont}" FontSize="30" FontWeight="Light" Foreground="{StaticResource Steel}" Margin="0,6,0,0"/>
+                        <TextBlock Text="Precision find &amp; replace for files, folders and archives" HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource Text2}" Margin="0,4,0,28"/>
+
+                        <UniformGrid Columns="2" Margin="0,0,0,24">
+                            <Button Margin="0,0,8,0" Padding="22,18" HorizontalContentAlignment="Left" Command="{Binding WelcomeNewCommand}">
+                                <DockPanel>
+                                    <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource AccentGradient}" Effect="{StaticResource GlowBlueSoft}" Margin="0,0,16,0">
+                                        <TextBlock Text="&#xE710;" Style="{StaticResource Icon}" FontSize="18" Foreground="White"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Add Find &amp; Replace pairs" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Start a new list from scratch" Foreground="{StaticResource Text3}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Margin="8,0,0,0" Padding="22,18" HorizontalContentAlignment="Left" Command="{Binding WelcomeLoadCommand}">
+                                <DockPanel>
+                                    <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource Bg4}" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,16,0">
+                                        <TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}" FontSize="18" Foreground="{StaticResource AccentHi}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Load a saved list…" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Open a .dv3fr file from disk" Foreground="{StaticResource Text3}" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <StackPanel Visibility="{Binding HasSavedLists, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="YOUR SAVED LISTS" Style="{StaticResource SectionTitle}"/>
+                            <Border Background="{StaticResource Bg2}" CornerRadius="10" BorderBrush="{StaticResource LineSoft}" BorderThickness="1" Padding="4" MaxHeight="220">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SavedLists}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource GhostButton}" HorizontalContentAlignment="Stretch" Padding="12,9" Margin="0,1"
+                                                        Command="{Binding DataContext.WelcomeOpenCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border Style="{StaticResource Badge}" Margin="0,0,8,0">
+                                                                <TextBlock Text="{Binding Mode}" FontSize="11" Foreground="{StaticResource AccentHi}"/>
+                                                            </Border>
+                                                            <TextBlock Foreground="{StaticResource Text3}" FontSize="11.5" VerticalAlignment="Center">
+                                                                <Run Text="{Binding PairCount, Mode=OneWay}"/><Run Text=" pairs"/>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}" Foreground="{StaticResource Text3}" Margin="0,0,12,0"/>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource Text}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding Path}" Foreground="{StaticResource Text3}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+
+                        <DockPanel Margin="0,22,0,0">
+                            <CheckBox DockPanel.Dock="Left" Content="Show this screen at start-up" IsChecked="{Binding Settings.ShowWelcome}" Foreground="{StaticResource Text3}"/>
+                            <Button HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Content="Continue with the current list  →" Command="{Binding DismissWelcomeCommand}"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

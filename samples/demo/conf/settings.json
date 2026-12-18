@@ -1,0 +1,4 @@
+{
+  "api": "https://old-sql-01.corp.local/api",
+  "retries": 3
+}
