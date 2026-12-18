@@ -91,6 +91,7 @@
         <KeyBinding Key="O" Modifiers="Ctrl" Command="{Binding BrowseTargetCommand}"/>
         <KeyBinding Key="Return" Modifiers="Ctrl" Command="{Binding AddPairCommand}"/>
         <KeyBinding Key="Escape" Command="{Binding CancelCommand}"/>
+        <KeyBinding Key="Z" Modifiers="Ctrl+Alt" Command="{Binding UndoCommand}"/>
     </Window.InputBindings>
 
     <Grid x:Name="Root">
@@ -171,6 +172,9 @@
                             <MenuItem Header="Find _Previous" InputGestureText="Shift+F3" Command="{Binding FindPreviousCommand}"/>
                             <MenuItem Header="_Replace" InputGestureText="Ctrl+R" Command="{Binding ReplaceCommand}"/>
                             <MenuItem Header="Replace A_ll" InputGestureText="Ctrl+Shift+R" Command="{Binding ReplaceAllCommand}"/>
+                            <MenuItem Header="_Undo Last Change" InputGestureText="Ctrl+Alt+Z" Command="{Binding UndoCommand}" ToolTip="{Binding UndoText}">
+                                <MenuItem.Icon><TextBlock Text="&#xE7A7;" Style="{StaticResource Icon}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
                             <MenuItem Header="Copy as _Command Line" Command="{Binding CopyCommandLineCommand}">
                                 <MenuItem.Icon><TextBlock Text="&#xE756;" Style="{StaticResource Icon}"/></MenuItem.Icon>
@@ -486,6 +490,10 @@
                                 <Button Style="{StaticResource PrimaryButton}" Padding="18,8" Command="{Binding ReplaceAllCommand}" ToolTip="Replace every match (Ctrl+Shift+R)">
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Replace All"/></StackPanel>
                                 </Button>
+                                <Button Style="{StaticResource ActionButton}" Command="{Binding UndoCommand}" Margin="8,0,0,0"
+                                        Visibility="{Binding CanUndo, Converter={StaticResource BoolVis}}" ToolTip="{Binding UndoText}" ToolTipService.ShowOnDisabled="True">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7A7;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Undo"/></StackPanel>
+                                </Button>
                             </StackPanel>
 
                             <Button DockPanel.Dock="Right" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" Padding="12,7" Margin="12,0,0,0">
@@ -616,7 +624,7 @@
                     <TextBlock Foreground="{StaticResource Text3}" FontSize="11.5">
                         <Run Text="{Binding Mode, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Pairs.Count, Mode=OneWay}"/><Run Text=" pair(s)  ·  "/><Run Text="{Binding Kind, Mode=OneWay}"/>
                     </TextBlock>
-                    <TextBlock Text="v1.0" Foreground="{StaticResource Text3}" FontSize="11.5" Margin="18,0,0,0"/>
+                    <TextBlock Text="{Binding AppVersion, Mode=OneTime}" Foreground="{StaticResource Text3}" FontSize="11.5" Margin="18,0,0,0"/>
                 </StackPanel>
                 <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource Text3}" TextTrimming="CharacterEllipsis">
                     <Run Text="&#xE8B7;" FontFamily="{StaticResource IconFont}"/><Run Text="  "/><Run Text="{Binding TargetPath, Mode=OneWay}"/>

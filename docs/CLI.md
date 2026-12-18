@@ -13,7 +13,7 @@ dv3fc <target> -m regex -f "<find>" -r "<replace>" [-f ... -r ...] [options]
 | Option | Meaning |
 |---|---|
 | `<target>`, `-t`, `--target <path>` | File, folder or archive. |
-| `--kind auto\|file\|folder\|archive` | How to treat the target. `auto` (default) picks *folder* for directories, *archive* for `.zip`-family / `.7z` / `.rar` / `.tar` (and anything with a ZIP signature), otherwise *file*. Use `--kind file` to edit e.g. a `.docx` as raw bytes instead of the files inside it. |
+| `--kind auto\|file\|folder\|archive` | How to treat the target. `auto` (default) picks *folder* for directories, *archive* for `.zip`-family / `.tar` / `.tar.gz` / `.tgz` / `.tar.bz2` / `.gz` / `.bz2` / `.7z` / `.rar` (and anything with a ZIP signature), otherwise *file*. Use `--kind file` to edit e.g. a `.docx` as raw bytes instead of the files inside it. |
 | `-i`, `--include "<patterns>"` | Only files (or archive entries) that match, e.g. `"*.config;*settings*.*"`. Default `*`. |
 | `-x`, `--exclude "<patterns>"` | Files to skip. A pattern ending in `/` skips folders: `"bin/;obj/"`. |
 | `-s`, `--recurse` / `--no-recurse` | Include sub-folders (default on). |

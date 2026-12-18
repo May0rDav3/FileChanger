@@ -308,7 +308,7 @@ OUTPUT
                                    is not touched. Without -o the target is changed in place.
   --copy-unchanged                 With -o: copy unchanged files too, giving a full mirror
   --backup changed|full|none       In place: back up changed files (default) / everything / nothing.
-                                   File → name_backup.ext, folder → <folder>_backup, archive → name_backup.zip
+                                   File → name_backup.ext, folder → <folder>_backup, archive → name_backup.zip (site.tar.gz → site_backup.tar.gz)
   --no-backup                      Same as --backup none
   --touch                          Set "modified" to now (default: keep original timestamps)
   --encoding <name>                Force an encoding (utf-8, utf-16, windows-1252, 1252 ...)

@@ -30,8 +30,9 @@ public sealed class ChangeSession
 
     /// <exception cref="RuleCompileException">A pair is invalid.</exception>
     /// <exception cref="FileNotFoundException">The target does not exist.</exception>
-    public ChangeSession(JobSpec spec, RuleList rules)
+    public ChangeSession(JobSpec spec, RuleList rules, UndoJournal? journal = null)
     {
+        Journal = journal;
         Spec = spec.Clone();
         Rules = rules.Clone();
         if (string.IsNullOrWhiteSpace(Spec.TargetPath)) throw new ArgumentException("No target selected.");
@@ -59,6 +60,24 @@ public sealed class ChangeSession
     public string? OutputRoot { get; }
     public FileFilter Filter { get; }
     public bool HasRules => _matchers.Count > 0;
+    /// <summary>When set, every write is recorded so it can be undone.</summary>
+    public UndoJournal? Journal { get; }
+    private UndoJournal.Recorder? _recorder;
+    /// <summary>The undo step created by the most recent Replace / Replace All (null when nothing was written).</summary>
+    public UndoStep? LastUndoStep { get; private set; }
+
+    private void BeginRecording(string description)
+    {
+        LastUndoStep = null;
+        _recorder = Journal?.Begin(description);
+    }
+
+    private void EndRecording()
+    {
+        var r = _recorder;
+        _recorder = null;
+        if (r is not null) LastUndoStep = r.Complete();
+    }
     public IReadOnlyList<string> Backups { get { lock (_gate) return _backups.ToList(); } }
 
     public event Action<LogEntry>? Logged;
@@ -247,6 +266,13 @@ public sealed class ChangeSession
         Task.Run(() => ReplaceAll(progress, ct), ct);
 
     private ReplaceReport ReplaceAll(IProgress<ProgressInfo>? progress, CancellationToken ct)
+    {
+        BeginRecording($"Replace All in {Path.GetFileName(RootPath.TrimEnd('\\', '/'))}");
+        try { return ReplaceAllCore(progress, ct); }
+        finally { EndRecording(); }
+    }
+
+    private ReplaceReport ReplaceAllCore(IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var report = new ReplaceReport();
         var sw = Stopwatch.StartNew();
@@ -442,6 +468,13 @@ public sealed class ChangeSession
     /// <summary>Replaces exactly one hit (if it is still there) and returns the item's refreshed hits.</summary>
     public Task<ReplaceOneResult> ReplaceOneAsync(Hit hit, CancellationToken ct = default) => Task.Run(() =>
     {
+        BeginRecording($"Replace in {hit.Item.FileName} (line {hit.Line})");
+        try { return ReplaceOne(hit, ct); }
+        finally { EndRecording(); }
+    }, ct);
+
+    private ReplaceOneResult ReplaceOne(Hit hit, CancellationToken ct)
+    {
         var item = hit.Item;
         var bytes = ReadItemBytes(item, ct) ?? throw new FileNotFoundException("The file is no longer available.");
         var doc = DecodeChecked(bytes, item, (_, _, _) => { }, singleFile: true) ?? throw new InvalidDataException("The file can no longer be read.");
@@ -479,7 +512,7 @@ public sealed class ChangeSession
         var reloaded = LoadDocument(item, ct);
         var after = reloaded is null ? null : Scan(item, reloaded, (_, _, _) => { }, ct);
         return new ReplaceOneResult(true, $"Replaced in {Path.GetFileName(writtenTo)}.", after);
-    }, ct);
+    }
 
     // ============================================================================================
     // Files, output and backups
@@ -583,7 +616,7 @@ public sealed class ChangeSession
 
     private string EffectivePath(string original)
     {
-        lock (_gate) return _effective.TryGetValue(original, out var p) ? p : original;
+        lock (_gate) return _effective.TryGetValue(original, out var p) && File.Exists(p) ? p : original;   // an undone output copy falls back to the original
     }
 
     /// <summary>Writes new bytes for a file (in place with backup, or to the output location). Returns the path written.</summary>
@@ -592,11 +625,13 @@ public sealed class ChangeSession
         if (OutputRoot is not null)
         {
             var dest = MapOutput(original);
+            _recorder?.Capture(dest);
             SafeFile.WriteNew(dest, bytes, original, Spec.PreserveTimestamps);
             lock (_gate) _effective[original] = dest;
             return dest;
         }
         EnsureBackup(original);
+        _recorder?.Capture(original);
         SafeFile.OverwriteInPlace(original, bytes, Spec.PreserveTimestamps);
         return original;
     }
@@ -608,14 +643,16 @@ public sealed class ChangeSession
         {
             lock (_gate)
             {
-                if (_effective.TryGetValue(archive, out var existing)) return existing;
+                if (_effective.TryGetValue(archive, out var existing) && File.Exists(existing)) { _recorder?.Capture(existing); return existing; }
                 var dest = MapOutput(archive);
+                _recorder?.Capture(dest);
                 SafeFile.CopyWithMetadata(archive, dest, overwrite: true);
                 _effective[archive] = dest;
                 return dest;
             }
         }
         EnsureBackup(archive);
+        _recorder?.Capture(archive);
         return archive;
     }
 
@@ -655,16 +692,25 @@ public sealed class ChangeSession
             }
             else
             {
-                var dir = Path.GetDirectoryName(original)!;
-                var name = Path.GetFileNameWithoutExtension(original);
-                var ext = Path.GetExtension(original);
-                var dest = UniqueSibling(Path.Combine(dir, name + "_backup" + ext), isDir: false);
+                var dest = UniqueSibling(Path.Combine(Path.GetDirectoryName(original)!, BackupFileName(original)), isDir: false);
                 SafeFile.CopyWithMetadata(original, dest);
                 _backups.Add(dest);
                 AddLog(null, LogLevel.Info, $"Backup created: {dest}");
             }
             _backedUp.Add(original);
         }
+    }
+
+    private static readonly string[] CompoundExtensions = { ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz" };
+
+    /// <summary>The backup name for a file: web.config → web_backup.config, site.tar.gz → site_backup.tar.gz.</summary>
+    public static string BackupFileName(string path)
+    {
+        var file = Path.GetFileName(path);
+        var ext = CompoundExtensions.FirstOrDefault(e => file.EndsWith(e, StringComparison.OrdinalIgnoreCase) && file.Length > e.Length)
+                  ?? Path.GetExtension(file);
+        if (ext.Length == file.Length) ext = string.Empty;          // ".gitignore" → ".gitignore_backup"
+        return file[..^ext.Length] + "_backup" + file[^ext.Length..];
     }
 
     private static string UniqueSibling(string path, bool isDir)

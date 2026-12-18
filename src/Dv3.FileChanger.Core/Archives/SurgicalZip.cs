@@ -450,6 +450,14 @@ public static class Crc32
         return t;
     }
 
+    /// <summary>Continues a CRC: pass the previous result (0 to start).</summary>
+    public static uint Append(uint crc, ReadOnlySpan<byte> data)
+    {
+        crc ^= 0xFFFFFFFFu;
+        foreach (var b in data) crc = Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+        return crc ^ 0xFFFFFFFFu;
+    }
+
     public static uint Compute(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFFFFFFu;

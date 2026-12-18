@@ -1,7 +1,7 @@
 <Window x:Class="Dv3.FileChanger.App.Views.ManageListsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Style="{StaticResource DialogWindow}" Title="Saved lists" Width="720" Height="520" SizeToContent="Manual">
+        Style="{StaticResource DialogWindow}" WindowStartupLocation="CenterOwner" Title="Saved lists" Width="720" Height="520" SizeToContent="Manual">
     <Border Margin="18" Background="{StaticResource Bg2}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" Effect="{StaticResource Shadow}">
         <Grid>
             <Border CornerRadius="12" Background="{StaticResource AmbientGlow}" IsHitTestVisible="False"/>

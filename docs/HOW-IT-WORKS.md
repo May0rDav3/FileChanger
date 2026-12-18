@@ -56,19 +56,63 @@ of a changed entry is kept unless *Keep original timestamps* is off.
 
 Encrypted entries and entries compressed with methods other than Stored/Deflate are reported and left alone.
 
+## Surgical TAR, gzip and bzip2 editing
+
+TAR archives (`.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`) and single compressed files (`.gz`, `.bz2`) are handled natively;
+no external tool is needed:
+
+* The TAR stream is parsed block by block, including POSIX `ustar` prefixes, GNU long names (`L`) and PAX extended headers (`x`).
+* For a changed entry only its 512-byte header is touched: the size field is rewritten in the format it already used (octal, or base-256
+  when larger) and the checksum is recomputed. Owner, group, mode, user/group names, link targets and the PAX records are not changed.
+  Its data is replaced and padded to the block size.
+* Every other byte (other entries, extension headers, directory entries, padding and the end-of-archive blocks) is copied exactly.
+* **gzip**: the original header is written back unchanged (file name, modification time, OS byte, extra field and comment). Its header CRC is
+  recomputed if it has one. The content is re-deflated at the level the `XFL` byte indicates. A multi-member gzip file is written as a
+  single member, which decompresses to the same content.
+* **bzip2** is recompressed with the standard block size.
+* Entries whose size is stored only in a PAX header (files over 8 GB) can be searched but not changed.
+
 ## Other archive formats
 
 | Format | Search | Replace |
 |---|---|---|
-| `.7z`, `.tar`, `.wim` | ✓ (SharpCompress) | ✓ with 7-Zip (`7z a` replaces the changed entries) |
+| `.7z`, `.wim` | ✓ (SharpCompress) | ✓ with 7-Zip (`7z a` replaces the changed entries) |
 | `.rar` | ✓ (SharpCompress) | ✓ with WinRAR's `Rar.exe` |
-| `.gz`, `.tgz`, `.bz2`, `.xz` | ✓ | – single compressed streams cannot be updated in place |
+| `.xz`, `.txz`, `.zst`, `.lz` | ✓ | – these can be searched but not changed; extract, change and recompress them instead |
 
-The changed entries are staged with their original relative paths (and timestamps), the tool updates a working copy of the archive,
-and the result is copied back into the original file in place.
+For 7z and RAR, the changed entries are staged with their original relative paths (and timestamps). The tool updates a working copy of
+the archive, and the result is copied back into the original file in place.
+
+## Undo
+
+Before the application writes a file (in place, an output copy, or an archive), it saves the file's current bytes to a private folder
+under `%TEMP%\Dv3FileChanger\undo`. This happens whatever the backup setting is. After the operation it records a SHA-256 hash of what
+was written. **Undo** then:
+
+1. checks that each file still has that hash. If another program changed a file in the meantime, nothing is restored until you confirm.
+2. writes the original bytes back in place, keeping the file's identity and security settings, and restores its modification time;
+3. deletes output copies that did not exist before the operation.
+
+Up to 25 operations are kept, newest first. The snapshots are deleted when the application closes. Backups (`_backup`) created by
+the operation are left in place.
 
 ## Interactive replace
 
 *Find Next* and *Replace* work on the results of the last search. *Replace* re-reads the file, verifies that the selected match is still
 at the same position with the same text, replaces only that occurrence and rescans the file. If anything changed in between, nothing is
 written and the results are refreshed instead.
+
+## Checking the user interface
+
+Besides the unit tests (`dotnet test`), the desktop app has a self-test that drives its real commands:
+
+```powershell
+$env:DV3_SELFTEST = "$env:TEMP\dv3-selftest"         # where to write screenshots and selftest.log
+$env:DV3_SELFTEST_TARGET = "C:\scratch\web.config"   # optional: a scratch file for a Replace All + Undo round trip
+$env:DV3_FILECHANGER_HOME = "$env:TEMP\dv3-home"     # optional: keep your own settings untouched
+.\dist\Dv3FileChanger.exe
+```
+
+It opens About, Cheat Sheet, Settings and Saved Lists through their menu commands, saves a picture of each, and records any exception
+in `selftest.log`. If a target is given, it also runs Replace All (`old` → `NEW`) and Undo and checks that the file comes back
+byte for byte. Use a scratch file: it is changed during the test.

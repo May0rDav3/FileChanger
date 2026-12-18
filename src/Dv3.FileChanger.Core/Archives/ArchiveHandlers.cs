@@ -24,8 +24,10 @@ public interface IArchiveHandler : IDisposable
 
 public static class ArchiveHandlers
 {
-    public static readonly string[] SevenZipWritable = { ".7z", ".tar", ".wim" };
-    public static readonly string[] ReadOnlyFormats = { ".gz", ".tgz", ".bz2", ".tbz2", ".xz", ".txz", ".lz", ".zst" };
+    public static readonly string[] SevenZipWritable = { ".7z", ".wim" };
+    /// <summary>TAR and single-stream gzip / bzip2 – read and written natively.</summary>
+    public static readonly string[] NativeStreamFormats = { ".tar", ".gz", ".tgz", ".gzip", ".bz2", ".tbz", ".tbz2" };
+    public static readonly string[] ReadOnlyFormats = { ".xz", ".txz", ".lz", ".zst" };
     public static readonly string[] ZipFamily =
     {
         ".zip", ".jar", ".war", ".ear", ".apk", ".aar", ".nupkg", ".vsix", ".xpi", ".epub", ".docx", ".xlsx", ".pptx",
@@ -36,13 +38,14 @@ public static class ArchiveHandlers
     public static bool IsArchive(string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ZipFamily.Contains(ext) || SevenZipWritable.Contains(ext) || ReadOnlyFormats.Contains(ext) || ext == ".rar") return true;
+        if (ZipFamily.Contains(ext) || SevenZipWritable.Contains(ext) || NativeStreamFormats.Contains(ext) || ReadOnlyFormats.Contains(ext) || ext == ".rar") return true;
         return File.Exists(path) && SurgicalZip.IsZipFile(path) && ext is not (".exe" or ".dll");
     }
 
     public static IArchiveHandler Open(string path, string? sevenZipPath, string? rarPath)
     {
         if (SurgicalZip.IsZipFile(path)) return new ZipHandler(path);
+        if (TarStreamHandler.CanHandle(path)) return new TarStreamHandler(path);
         return new ExternalArchiveHandler(path, sevenZipPath, rarPath);
     }
 

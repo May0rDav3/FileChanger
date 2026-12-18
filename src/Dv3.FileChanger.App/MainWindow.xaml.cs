@@ -45,6 +45,7 @@ public partial class MainWindow : Window
             UpdateMaximizeState();
             HandleCommandLine();
             if (Environment.GetEnvironmentVariable("DV3_SNAPSHOT") is { Length: > 0 } snap) _ = SnapshotAsync(snap);
+            if (Environment.GetEnvironmentVariable("DV3_SELFTEST") is { Length: > 0 } dir) _ = SelfTestDialogsAsync(dir);
         };
     }
 
@@ -283,6 +284,101 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    /// <summary>Developer aid (env DV3_SELFTEST=folder): opens every secondary window through its real command, saves a PNG of each
+    /// to the folder, closes it, writes selftest.log with any exception and exits.</summary>
+    private async Task SelfTestDialogsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var log = new System.Text.StringBuilder();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => File.AppendAllText(Path.Combine(dir, "selftest.log"), "UNHANDLED " + e.ExceptionObject + "\n");
+        Application.Current.DispatcherUnhandledException += (_, e) => log.AppendLine("DISPATCHER " + e.Exception);
+        await Task.Delay(800);
+        _vm.ShowWelcome = false;
+        var steps = new (string Name, System.Windows.Input.ICommand Command)[]
+        {
+            ("about", _vm.AboutCommand), ("cheatsheet", _vm.CheatSheetCommand), ("settings", _vm.OpenSettingsCommand), ("lists", _vm.ManageListsCommand),
+        };
+        foreach (var (name, command) in steps)
+        {
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var w = Application.Current.Windows.OfType<Window>().FirstOrDefault(x => x != this && x.IsVisible);
+                if (w is null) { log.AppendLine($"{name}: NO WINDOW OPENED"); return; }
+                try { RenderTo(w, Path.Combine(dir, name + ".png")); log.AppendLine($"{name}: ok ({w.GetType().Name} {w.ActualWidth:0}x{w.ActualHeight:0})"); }
+                catch (Exception ex) { log.AppendLine($"{name}: render failed {ex}"); }
+                w.Close();
+            };
+            timer.Start();
+            try { command.Execute(null); }
+            catch (Exception ex) { log.AppendLine($"{name}: EXCEPTION {ex}"); }
+            await Task.Delay(1200);
+        }
+        // Replace All + Undo round trip on a scratch copy (DV3_SELFTEST_TARGET = a file to work on).
+        if (Environment.GetEnvironmentVariable("DV3_SELFTEST_TARGET") is { Length: > 0 } target && File.Exists(target))
+        {
+            var before = File.ReadAllBytes(target);
+            var closer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            var n = 0;
+            closer.Tick += (_, _) =>
+            {
+                foreach (var w in Application.Current.Windows.OfType<Window>().Where(x => x != this && x.IsVisible).ToList())
+                {
+                    try { RenderTo(w, Path.Combine(dir, $"dialog{++n}.png")); } catch { }
+                    var primary = FindPrimary(w);
+                    if (primary is not null) primary.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    else w.Close();
+                }
+            };
+            closer.Start();
+            _vm.SetTarget(target);
+            _vm.Pairs[0].Find = "old";
+            _vm.Pairs[0].Replace = "NEW";
+            _vm.ReplaceAllCommand.Execute(null);
+            await Task.Delay(500);
+            for (var i = 0; i < 100 && _vm.IsBusy; i++) await Task.Delay(100);
+            await Task.Delay(1500);
+            var changed = !File.ReadAllBytes(target).SequenceEqual(before);
+            log.AppendLine($"replaceall: changed={changed} canUndo={_vm.CanUndo} undoText='{_vm.UndoText}'");
+            RenderTo(this, Path.Combine(dir, "main-after-replace.png"));
+            _vm.UndoCommand.Execute(null);
+            await Task.Delay(500);
+            for (var i = 0; i < 100 && _vm.IsBusy; i++) await Task.Delay(100);
+            await Task.Delay(800);
+            log.AppendLine($"undo: restored={File.ReadAllBytes(target).SequenceEqual(before)} canUndo={_vm.CanUndo} status='{_vm.Status}'");
+            closer.Stop();
+        }
+
+        File.WriteAllText(Path.Combine(dir, "selftest.log"), log.ToString());
+        _vm.IsDirty = false;
+        Application.Current.Shutdown();
+    }
+
+    private static System.Windows.Controls.Button? FindPrimary(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is System.Windows.Controls.Button { IsDefault: true } b) return b;
+            if (FindPrimary(c) is { } found) return found;
+        }
+        return null;
+    }
+
+    private static void RenderTo(Window w, string path)
+    {
+        w.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(w);
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(w.ActualWidth * dpi.DpiScaleX), (int)(w.ActualHeight * dpi.DpiScaleY),
+            96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+        bmp.Render(w);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
+
     // ===================================================================================== window
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void OnMaximize(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -326,6 +422,7 @@ public partial class MainWindow : Window
             return;
         }
         _vm.CancelCommand.Execute(null);
+        _vm.UndoJournal.Dispose();          // removes the undo snapshots from %TEMP%
         var s = _vm.Settings;
         s.WindowMaximized = WindowState == WindowState.Maximized;
         var b = RestoreBoundsRect();

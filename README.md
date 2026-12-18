@@ -39,12 +39,13 @@ FileChanger edits **surgically**:
   - **Extended** – literal text plus escape sequences `\n \r \t \0 \\ \xHH \uHHHH \oNNN \dNNN \bNNNNNNNN` for invisible characters.
   - **XPath** – `//appSettings/add[@key='Server']/@value` → `new-host`. `{value}` inserts the current value; the default namespace is available as `ns:`.
   - **Regex** – .NET regular expressions with `$1`, `${name}`, look-arounds, `\n` in replacements, *^ $ per line* and *dot matches newline* options.
-- **Targets**: a single file of any type · a folder (optionally with sub-folders) · an archive (`.zip` family incl. `.jar .nupkg .docx .xlsx .apk …`, `.7z`, `.tar`, `.rar`).
+- **Targets**: a single file of any type · a folder (optionally with sub-folders) · an archive: the `.zip` family (incl. `.jar .nupkg .docx .xlsx .apk …`), `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, single `.gz`/`.bz2` files, `.7z` and `.rar`.
 - **Filters**: `*.config;*settings*.*` style include patterns, excludes, folder excludes (`bin/;obj/`), path patterns (`conf/*.xml`, `**/web.config`).
 - **Unlimited Find / Replace pairs** – run top to bottom, each on the result of the previous one. Enable/disable, reorder, duplicate. Invalid regex/XPath is flagged live.
 - **Find Next / Find Previous / Find All / Replace / Replace All**, with a results tree (file → matches with the replacement previewed inline) and a syntax-highlighted preview that highlights every match.
 - **Saved lists** (`.dv3fr`): the pairs *and* the engine, options and filters are saved together. Saved or loaded lists appear under **Tools › Find & Replace** and on the start screen – selecting one switches the app to the right mode automatically.
 - **Safe output**: change in place with an automatic `_backup` (changed files only, or a full copy), or write changed copies to a separate file / folder / archive.
+- **Undo** (`Ctrl+Alt+Z`): every Replace and Replace All can be undone, step by step, back to the exact original bytes and timestamps. This works even with backups turned off, and later edits made by other programs are never overwritten without asking.
 - **Command line** (`dv3fc.exe`) with the same engine – and **Tools › Copy as Command Line** turns what you set up in the window into a ready-to-run command.
 - Drag & drop targets and lists, keyboard shortcuts, cancellable background jobs, activity log.
 
@@ -66,7 +67,7 @@ cd FileChanger
 
 `dist\Dv3FileChanger.exe` is the desktop application, `dist\dv3fc.exe` the command-line tool. Neither needs the .NET runtime to be installed.
 
-Optional: install [7-Zip](https://www.7-zip.org/) to write back into `.7z`/`.tar` archives and [WinRAR](https://www.win-rar.com/) for `.rar` (a proprietary format). Both are found automatically; ZIP-based archives need nothing extra. Without them those archives can still be searched.
+Optional: install [7-Zip](https://www.7-zip.org/) to write back into `.7z` archives and [WinRAR](https://www.win-rar.com/) for `.rar` (a proprietary format). Both are found automatically. ZIP, TAR, `.tar.gz`, `.tar.bz2`, `.gz` and `.bz2` are edited natively and need nothing extra. Without them those archives can still be searched.
 
 ### Using the application
 
@@ -75,7 +76,8 @@ Optional: install [7-Zip](https://www.7-zip.org/) to write back into `.7z`/`.tar
 3. **Output** – *Change in place* (with a backup) or *Write changed copies to…* another location.
 4. **Rules** – pick the mode, type your pairs. Each pair shows how many hits it had after a search.
 5. **Find Next (F3)** walks through matches one by one; **Replace (Ctrl+R)** replaces the selected match and moves on; **Find All (F5)** lists everything; **Replace All (Ctrl+Shift+R)** does the lot after a confirmation that tells you exactly what will happen.
-6. **Save (Ctrl+S)** the list. Next time: *Tools › Find & Replace › your list*.
+6. Changed your mind? **Undo (Ctrl+Alt+Z)** appears next to Replace All and puts the files back exactly as they were.
+7. **Save (Ctrl+S)** the list. Next time: *Tools › Find & Replace › your list*.
 
 | Shortcut | Action | Shortcut | Action |
 |---|---|---|---|
@@ -84,6 +86,7 @@ Optional: install [7-Zip](https://www.7-zip.org/) to write back into `.7z`/`.tar
 | `Ctrl+R` | Replace current | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as |
 | `Ctrl+Shift+R` | Replace all | `Ctrl+Enter` | Add pair |
 | `Ctrl+O` | Browse for target | `Esc` | Cancel a running job |
+| `Ctrl+Alt+Z` | Undo the last replace | | |
 
 ### Command line
 

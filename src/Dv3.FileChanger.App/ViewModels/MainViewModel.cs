@@ -68,6 +68,13 @@ public sealed class MainViewModel : ObservableObject
         ReplaceCommand = new AsyncCommand(ReplaceCurrentAsync, () => !IsBusy);
         ReplaceAllCommand = new AsyncCommand(ReplaceAllAsync, () => !IsBusy);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => IsBusy);
+        UndoCommand = new AsyncCommand(UndoAsync, () => !IsBusy && UndoJournal.CanUndo);
+        UndoJournal.Changed += () => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(UndoText));
+            CommandManager.InvalidateRequerySuggested();
+        });
 
         CopyCommandLineCommand = new RelayCommand(CopyCommandLine);
         OpenSettingsCommand = new RelayCommand(OpenSettings);
@@ -92,6 +99,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public AppSettings Settings { get; }
+    public string AppVersion { get; } = "v" + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(2) ?? "2.0");
 
     // =========================================================================================
     // Target
@@ -164,7 +172,7 @@ public sealed class MainViewModel : ObservableObject
                 BackupMode.None => "No backup will be made – changes are written straight into the original.",
                 BackupMode.Full when _kind == TargetKind.Folder => $"A full copy is made as “{name}_backup” before the first change.",
                 _ when _kind == TargetKind.Folder => $"Each changed file is copied into “{name}_backup” first.",
-                _ => $"The original is copied to “{Path.GetFileNameWithoutExtension(name)}_backup{Path.GetExtension(name)}” before it is changed.",
+                _ => $"The original is copied to “{ChangeSession.BackupFileName(name)}” before it is changed.",
             };
         }
     }
@@ -322,6 +330,12 @@ public sealed class MainViewModel : ObservableObject
     public ICommand ReplaceCommand { get; }
     public ICommand ReplaceAllCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand UndoCommand { get; }
+
+    /// <summary>Every Replace / Replace All of this run of the application, so each can be undone exactly.</summary>
+    public UndoJournal UndoJournal { get; } = new();
+    public bool CanUndo => UndoJournal.CanUndo;
+    public string UndoText => UndoJournal.Last is { } s ? $"Undo {s.Description} ({s.Files.Count} file{(s.Files.Count == 1 ? "" : "s")}, {s.Time:HH:mm})" : "Nothing to undo";
     public ICommand CopyCommandLineCommand { get; }
     public ICommand OpenSettingsCommand { get; }
     public ICommand AboutCommand { get; }
@@ -720,7 +734,7 @@ public sealed class MainViewModel : ObservableObject
         if (_session is not null && key == _sessionKey) return _session;
         try
         {
-            var s = new ChangeSession(BuildSpec(), BuildRuleList());
+            var s = new ChangeSession(BuildSpec(), BuildRuleList(), UndoJournal);
             s.Logged += e => Application.Current.Dispatcher.BeginInvoke(() => AddLog(e));
             _session = s;
             _sessionKey = key;
@@ -975,6 +989,53 @@ public sealed class MainViewModel : ObservableObject
         await FindAllAsync(quiet: true);
     }
 
+    private async Task UndoAsync()
+    {
+        var step = UndoJournal.Last;
+        if (step is null) return;
+        BeginWork("Undoing…", indeterminate: true);
+        UndoResult? result;
+        try
+        {
+            result = await UndoJournal.UndoAsync(force: false, _cts!.Token);
+            if (result is { Blocked: true })
+            {
+                EndWork();
+                var list = string.Join("\n", result.Conflicts.Take(20)) + (result.Conflicts.Count > 20 ? $"\n… and {result.Conflicts.Count - 20} more" : "");
+                if (!Dialogs.Confirm("Files changed since then",
+                        $"{result.Conflicts.Count} file(s) were changed again after “{step.Description}”. Undoing puts back the content from before that " +
+                        "operation and discards those later changes.", "Undo anyway", list, DialogKind.Warning))
+                    return;
+                BeginWork("Undoing…", indeterminate: true);
+                result = await UndoJournal.UndoAsync(force: true, _cts!.Token);
+            }
+        }
+        finally { EndWork(); }
+        if (result is null) return;
+
+        _session = null;            // output-copy mappings may have changed
+        _sessionKey = null;
+        _previewDoc = null;
+        var what = $"{result.Restored:N0} file(s) restored" + (result.Removed > 0 ? $", {result.Removed:N0} created copy(ies) removed" : "");
+        foreach (var f in step.Files) AddLog(new LogEntry(DateTime.Now, LogLevel.Info, f.Snapshot is null ? "Removed (undo)." : "Restored (undo).", new ItemRef(f.Path, null, f.Path)));
+        if (result.Errors.Count > 0)
+        {
+            SetStatus(LogLevel.Warning, "Undo incomplete", what);
+            Dialogs.Warning("Undo incomplete", $"{what}. {result.Errors.Count} file(s) could not be restored – the step was kept so you can try again.",
+                string.Join("\n", result.Errors));
+        }
+        else
+        {
+            SetStatus(LogLevel.Success, $"Undone: {step.Description}", what + ". Backups made by that operation were left in place.");
+        }
+        if (_resultsKey is not null)
+        {
+            var (status, detail, level) = (Status, StatusDetail, StatusLevel);
+            await FindAllAsync(quiet: true);
+            SetStatus(level, status, detail);               // keep the undo message visible
+        }
+    }
+
     // =========================================================================================
     // Progress / status / log
     // =========================================================================================
@@ -1097,7 +1158,7 @@ public sealed class MainViewModel : ObservableObject
         Dialogs.Info("Cheat sheet", "How each mode reads the Find and Replace fields:",
             "STANDARD\n  Literal text, exactly as typed.\n\n" +
             "EXTENDED\n  " + EscapeSequences.Help.Replace("\n", "\n  ") + "\n\n" +
-            "REGEX (.NET)\n  .  any char     \\d digit   \\w word   \\s space   \\b word boundary\n  ^ $ line start/end   (…) group   (?<name>…)   (?=…) look-ahead\n  Replace: $1  ${name}  $0 (whole match)  $$ (a $)  \\n \\r \\t\n\n" +
+            "REGEX (.NET)\n  .  any char   \\d digit   \\w word   \\s space   \\b boundary\n  ^ $ line start/end   (…) group   (?<name>…)   (?=…) look-ahead\n  Replace: $1  ${name}  $0 (whole match)  $$ (a $)  \\n \\r \\t\n\n" +
             "XPATH\n  //add[@key='Server']/@value   attribute value\n  /configuration/appSettings    element content\n  //item/text()                  text node\n  //ns:Version                   default namespace (prefix ns)\n  Replace: new value, {value} = current value\n\n" +
             "FILTERS\n  *.config;*.xml     several patterns\n  *name*.*          name contains\n  conf/*.json       path pattern\n  Exclude bin/;obj/ skip folders");
     }
