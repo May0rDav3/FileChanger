@@ -312,7 +312,7 @@ OUTPUT
   --no-backup                      Same as --backup none
   --touch                          Set "modified" to now (default: keep original timestamps)
   --encoding <name>                Force an encoding (utf-8, utf-16, windows-1252, 1252 ...)
-  --7z <path> / --rar <path>       Path to 7z.exe / Rar.exe (auto detected)
+  --7z <path> / --rar <path>       Path to 7-Zip / RAR (auto detected)
 
 MODE OF OPERATION
   -n, --find-only, --dry-run       Only report matches (nothing is written)

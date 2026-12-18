@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +21,48 @@ jobs:
         with:
           name: Dv3FileChanger-win-x64
           path: dist/
+
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [ linux-x64, linux-arm64 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install archive tools for the tests
+        run: sudo apt-get update && sudo apt-get install -y 7zip
+      # Tests run once, natively on x64; arm64 is cross-published from the same runner.
+      - name: Test, publish the command-line tool
+        shell: pwsh
+        run: ./build.ps1 -Runtime ${{ matrix.runtime }} ${{ matrix.runtime != 'linux-x64' && '-SkipTests' || '' }}
+      - name: Smoke test the published binary
+        if: matrix.runtime == 'linux-x64'
+        run: |
+          set -e
+          chmod +x dist/dv3fc
+          dist/dv3fc --version
+          mkdir -p smoke/site && cd smoke
+          printf 'host=old\n' > site/app.conf && chmod 640 site/app.conf
+          printf 'old\n' > site/README && printf 'old\n' > site/readme
+          tar -czf site.tar.gz site
+          ../dist/dv3fc site -f old -r new
+          grep -qx 'host=new' site/app.conf
+          test "$(stat -c %a site/app.conf)" = 640
+          test -f site_backup/app.conf || test -f site/app_backup.conf
+          grep -qx new site/README && grep -qx new site/readme
+          ../dist/dv3fc site.tar.gz -f old -r new
+          tar -xzOf site.tar.gz site/app.conf | grep -qx 'host=new'
+          gzip -t site.tar.gz
+          test -f site_backup.tar.gz
+      - name: Package
+        run: |
+          chmod +x dist/dv3fc
+          tar -czf dv3fc-${{ matrix.runtime }}.tar.gz -C dist dv3fc LICENSE.md README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dv3fc-${{ matrix.runtime }}
+          path: dv3fc-${{ matrix.runtime }}.tar.gz

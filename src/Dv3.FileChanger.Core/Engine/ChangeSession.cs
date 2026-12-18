@@ -22,8 +22,8 @@ public sealed class ChangeSession
 
     private readonly IReadOnlyList<IRuleMatcher> _matchers;
     private readonly object _gate = new();
-    private readonly Dictionary<string, string> _effective = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _backedUp = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _effective = new(PathCompare.Comparer);
+    private readonly HashSet<string> _backedUp = new(PathCompare.Comparer);
     private readonly List<string> _backups = new();
     private string? _folderBackupRoot;
     private bool _fullBackupDone;
@@ -45,7 +45,7 @@ public sealed class ChangeSession
         if (!string.IsNullOrWhiteSpace(Spec.OutputPath))
         {
             OutputRoot = Path.GetFullPath(Spec.OutputPath.Trim().Trim('"'));
-            if (string.Equals(OutputRoot.TrimEnd('\\', '/'), RootPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(OutputRoot.TrimEnd('\\', '/'), RootPath.TrimEnd('\\', '/'), PathCompare.Comparison))
                 OutputRoot = null; // output == input means "in place"
         }
 
@@ -326,7 +326,7 @@ public sealed class ChangeSession
                 report.ItemsSkipped = skipped;
 
                 if (OutputRoot is not null && Spec.CopyUnchangedToOutput)
-                    CopyUnchanged(changed.Select(c => c.Item.ContainerPath).ToHashSet(StringComparer.OrdinalIgnoreCase), Log, ct);
+                    CopyUnchanged(changed.Select(c => c.Item.ContainerPath).ToHashSet(PathCompare.Comparer), Log, ct);
             }
         }
         catch (OperationCanceledException)
@@ -732,7 +732,7 @@ public sealed class ChangeSession
     {
         if (root is null) return false;
         var r = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
-        return (path.TrimEnd('\\', '/') + Path.DirectorySeparatorChar).StartsWith(r, StringComparison.OrdinalIgnoreCase);
+        return (path.TrimEnd('\\', '/') + Path.DirectorySeparatorChar).StartsWith(r, PathCompare.Comparison);
     }
 
     private void AddLog(List<LogEntry>? into, LogLevel level, string message, ItemRef? item = null)

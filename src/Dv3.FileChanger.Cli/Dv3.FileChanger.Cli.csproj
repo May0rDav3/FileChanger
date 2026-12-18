@@ -6,6 +6,11 @@
     <RootNamespace>Dv3.FileChanger.Cli</RootNamespace>
     <ApplicationIcon>..\Dv3.FileChanger.App\Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+  <!-- Linux/macOS builds: don't depend on libicu, which minimal servers and containers often lack.
+       Text encodings come from System.Text.Encoding.CodePages, not ICU, so nothing is lost. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('win'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Dv3.FileChanger.Core\Dv3.FileChanger.Core.csproj" />
   </ItemGroup>

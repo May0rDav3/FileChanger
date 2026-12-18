@@ -159,7 +159,7 @@ public sealed class UndoJournal : IDisposable
     {
         private readonly UndoJournal _journal;
         private readonly string _description;
-        private readonly ConcurrentDictionary<string, Lazy<string?>> _files = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, Lazy<string?>> _files = new(PathCompare.Comparer);
         private bool _completed;
 
         internal Recorder(UndoJournal journal, string description)

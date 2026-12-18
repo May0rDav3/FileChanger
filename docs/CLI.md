@@ -1,6 +1,6 @@
 # dv3fc – command-line reference
 
-`dv3fc.exe` uses exactly the same engine as the desktop application.
+`dv3fc` (`dv3fc.exe` on Windows) uses exactly the same engine as the desktop application. It runs on Windows and Linux; see [Linux notes](#linux) for the differences.
 
 ```
 dv3fc <target> [options]
@@ -26,7 +26,7 @@ dv3fc <target> -m regex -f "<find>" -r "<replace>" [-f ... -r ...] [options]
 * No slash → matched against the **file name**: `*.config`, `*inthefilename*.*`, `web.?onfig`.
 * With a slash → matched against the **relative path**: `conf/*.xml`, `**/web.config`.
 * `*.*` matches everything, also names without an extension (like Windows).
-* Matching is case-insensitive. Separate patterns with `;`.
+* Matching is case-insensitive (on Linux too). Separate patterns with `;`.
 
 ## Rules
 
@@ -55,7 +55,7 @@ dv3fc <target> -m regex -f "<find>" -r "<replace>" [-f ... -r ...] [options]
 | `--no-backup` | Same as `--backup none`. |
 | `--touch` | Set "last modified" to now (default: keep the original timestamps). |
 | `--encoding <name>` | Force an encoding (`utf-8`, `utf-16`, `utf-16be`, `windows-1252`, `1252`, `iso-8859-1`, …) instead of detecting it. |
-| `--7z <path>`, `--rar <path>` | Location of `7z.exe` / `Rar.exe` (normally found automatically). |
+| `--7z <path>`, `--rar <path>` | Location of 7-Zip / RAR (normally found automatically: `7z.exe` and `Rar.exe` in Program Files or on `PATH` on Windows; `7zz`, `7z`, `7za` and `rar` on `PATH` on Linux). |
 
 Backup names: `settings.config` → `settings_backup.config`, folder `Site` → `Site_backup`, `app.zip` → `app_backup.zip`.
 If the name is taken, a timestamp is appended (`settings_backup_20261218_101500.config`) so an earlier backup is never overwritten.
@@ -99,3 +99,13 @@ The desktop application also accepts a target and/or a list on its command line 
 ```powershell
 Dv3FileChanger.exe C:\Sites --list "C:\Lists\Server migration.dv3fr"
 ```
+
+## Linux
+
+* Build or download the `linux-x64` / `linux-arm64` single-file binary; it needs neither the .NET runtime nor libicu.
+* Quote patterns so the shell does not expand them: `-i "*.conf"`, not `-i *.conf`.
+* Paths are case-sensitive, so `Web.config` and `web.config` are two files that are both processed. Include/exclude patterns still ignore case.
+* In-place edits rewrite the same inode, keeping owner, group, permission bits, ACLs, hard links and extended attributes. Backups and `-o` copies get the original permission bits and modification time (not the owner – they belong to whoever runs `dv3fc`).
+* `--touch` and the default "keep modification time" work as on Windows. Linux has no settable creation time, so that is not copied.
+* `--encoding ansi` means Windows-1252 on Linux (there is no system ANSI code page).
+* Saved lists and settings are read from `~/.config/Dv3FileChanger`, or from `$DV3_FILECHANGER_HOME`.

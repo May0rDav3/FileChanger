@@ -52,6 +52,9 @@ public static class ArchiveHandlers
     public static string? FindSevenZip(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured)) return configured;
+        if (!OperatingSystem.IsWindows())
+            // 7zz is the official 7-Zip for Linux/macOS; 7z and 7za come from p7zip.
+            return FindOnPath("7zz") ?? FindOnPath("7z") ?? FindOnPath("7za");
         foreach (var candidate in new[]
                  {
                      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
@@ -64,6 +67,7 @@ public static class ArchiveHandlers
     public static string? FindRar(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured)) return configured;
+        if (!OperatingSystem.IsWindows()) return FindOnPath("rar");
         foreach (var candidate in new[]
                  {
                      Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinRAR", "Rar.exe"),
@@ -173,12 +177,12 @@ internal sealed class ExternalArchiveHandler : IArchiveHandler
         if (_isRar)
         {
             _tool = ArchiveHandlers.FindRar(rarPath);
-            WriteUnavailableReason = _tool is null ? "Writing RAR archives needs WinRAR (Rar.exe). Install WinRAR or set its path in Settings." : null;
+            WriteUnavailableReason = _tool is null ? (OperatingSystem.IsWindows() ? "Writing RAR archives needs WinRAR (Rar.exe). Install WinRAR or set its path in Settings." : "Writing RAR archives needs the rar command (RARLAB's RAR for Linux/macOS). Install it or pass --rar <path>.") : null;
         }
         else if (ArchiveHandlers.SevenZipWritable.Contains(ext))
         {
             _tool = ArchiveHandlers.FindSevenZip(sevenZipPath);
-            WriteUnavailableReason = _tool is null ? $"Writing {Format} archives needs 7-Zip (7z.exe). Install 7-Zip or set its path in Settings." : null;
+            WriteUnavailableReason = _tool is null ? (OperatingSystem.IsWindows() ? $"Writing {Format} archives needs 7-Zip (7z.exe). Install 7-Zip or set its path in Settings." : $"Writing {Format} archives needs 7-Zip (7zz or 7z on PATH, e.g. the 7zip or p7zip-full package). Install it or pass --7z <path>.") : null;
         }
         else
         {
@@ -226,7 +230,7 @@ internal sealed class ExternalArchiveHandler : IArchiveHandler
             {
                 var rel = entry.Replace('/', Path.DirectorySeparatorChar);
                 var full = Path.GetFullPath(Path.Combine(stage, rel));
-                if (!full.StartsWith(stage, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"Unsafe entry path '{entry}'.");
+                if (!full.StartsWith(stage + Path.DirectorySeparatorChar, PathCompare.Comparison)) throw new InvalidDataException($"Unsafe entry path '{entry}'.");
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 File.WriteAllBytes(full, bytes);
                 if (preserveTimestamps && byPath.TryGetValue(entry, out var info) && info.Modified is { } m && m.Year > 1980)

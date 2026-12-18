@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### New
+- **The command-line tool runs on Linux** (x64, arm64, and Alpine via `linux-musl-x64`): `pwsh ./build.ps1 -Runtime linux-x64`.
+  It is a single self-contained file with no dependency on the .NET runtime or libicu. CI tests it on Ubuntu, smoke-tests the binary
+  and publishes `dv3fc-linux-x64.tar.gz` and `dv3fc-linux-arm64.tar.gz`.
+  - File paths are compared case-sensitively on Linux, so files that differ only in case are processed, backed up and undone separately.
+  - Unix permission bits are kept on in-place edits and copied to backups and `-o` copies.
+  - 7-Zip and RAR are found on `PATH` (`7zz`, `7z`, `7za`, `rar`).
+
+### Fixed
+- Linux only: copying a file's creation time would have overwritten its modification time, because .NET falls back to that on Linux.
+  Creation time is now only copied on Windows and macOS.
+
 ## 2.0.0 – 2026-12-18
 
 ### New

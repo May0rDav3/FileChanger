@@ -1,3 +1,4 @@
+using Dv3.FileChanger.Core.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -90,7 +91,7 @@ public sealed class ListLibrary
     public void Register(string path, RuleList list)
     {
         var full = System.IO.Path.GetFullPath(path);
-        Entries.RemoveAll(e => string.Equals(e.Path, full, StringComparison.OrdinalIgnoreCase));
+        Entries.RemoveAll(e => PathCompare.Equal(e.Path, full));
         Entries.Insert(0, new LibraryEntry
         {
             Path = full,
@@ -104,13 +105,13 @@ public sealed class ListLibrary
 
     public void Remove(string path)
     {
-        Entries.RemoveAll(e => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase));
+        Entries.RemoveAll(e => PathCompare.Equal(e.Path, path));
         Save();
     }
 
     /// <summary>Finds a list by file path or by (case-insensitive) name.</summary>
     public LibraryEntry? Find(string pathOrName) =>
-        Entries.FirstOrDefault(e => string.Equals(e.Path, pathOrName, StringComparison.OrdinalIgnoreCase))
+        Entries.FirstOrDefault(e => PathCompare.Equal(e.Path, pathOrName))
         ?? Entries.FirstOrDefault(e => string.Equals(e.Name, pathOrName, StringComparison.OrdinalIgnoreCase));
 }
 

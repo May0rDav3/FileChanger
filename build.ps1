@@ -2,14 +2,17 @@
 .SYNOPSIS
   Builds, tests and publishes Dv3 FileChanger.
 .DESCRIPTION
-  Produces self-contained, single-file Windows x64 executables in .\dist:
+  Produces self-contained, single-file executables in .\dist. For Windows:
     Dv3FileChanger.exe  - desktop application
     dv3fc.exe           - command-line tool
-  Neither needs the .NET runtime on the target machine.
+  For Linux and macOS runtimes only the command-line tool is built (dist/dv3fc), because the
+  desktop application uses WPF, which is Windows-only. Nothing needs the .NET runtime installed.
+  Works from Windows PowerShell or PowerShell 7 (pwsh) on Linux and macOS.
 .PARAMETER SkipTests
   Do not run the unit tests first.
 .PARAMETER Runtime
-  Target runtime identifier (default win-x64; win-arm64 also works).
+  Target runtime identifier (default win-x64). Also: win-arm64, linux-x64, linux-arm64,
+  linux-musl-x64 (Alpine), osx-arm64, osx-x64.
 #>
 param(
     [switch]$SkipTests,
@@ -32,9 +35,13 @@ $common = @('-c', $Configuration, '-r', $Runtime, '--self-contained', 'true',
             '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
             '-p:EnableCompressionInSingleFile=true', '-p:DebugType=none', '-o', $dist)
 
-Write-Host '== Publishing desktop application' -ForegroundColor Cyan
-dotnet publish src/Dv3.FileChanger.App @common
-if ($LASTEXITCODE -ne 0) { throw 'Publishing the application failed.' }
+if ($Runtime -like 'win-*') {
+    Write-Host '== Publishing desktop application' -ForegroundColor Cyan
+    dotnet publish src/Dv3.FileChanger.App @common
+    if ($LASTEXITCODE -ne 0) { throw 'Publishing the application failed.' }
+} else {
+    Write-Host "== Skipping the desktop application (Windows-only) for $Runtime" -ForegroundColor DarkGray
+}
 
 Write-Host '== Publishing command-line tool' -ForegroundColor Cyan
 dotnet publish src/Dv3.FileChanger.Cli @common
@@ -45,4 +52,5 @@ Copy-Item samples (Join-Path $dist 'samples') -Recurse
 
 Write-Host ''
 Write-Host "Done. Output in $dist" -ForegroundColor Green
-Get-ChildItem $dist -Filter *.exe | Format-Table Name, @{n='Size (MB)'; e={[math]::Round($_.Length / 1MB, 1)}}
+Get-ChildItem $dist -File | Where-Object { $_.Name -in 'Dv3FileChanger.exe', 'dv3fc.exe', 'dv3fc' } |
+    Format-Table Name, @{n='Size (MB)'; e={[math]::Round($_.Length / 1MB, 1)}}

@@ -3,17 +3,28 @@ namespace Dv3.FileChanger.Core.IO;
 /// <summary>File writes that keep the file's identity and metadata.</summary>
 public static class SafeFile
 {
-    public sealed record Metadata(FileAttributes Attributes, DateTime CreationUtc, DateTime LastWriteUtc, DateTime LastAccessUtc);
+    /// <param name="UnixMode">Permission bits (rwx, setuid…) on Linux and macOS; null on Windows.</param>
+    public sealed record Metadata(FileAttributes Attributes, DateTime CreationUtc, DateTime LastWriteUtc, DateTime LastAccessUtc,
+        UnixFileMode? UnixMode = null);
+
+    /// <summary>
+    /// Whether the creation (birth) time can be set. Windows and macOS support it; on Linux .NET would
+    /// silently set the last-write time instead, which would undo the timestamp handling.
+    /// </summary>
+    private static readonly bool CanSetCreationTime = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
 
     public static Metadata Capture(string path)
     {
         var fi = new FileInfo(path);
-        return new Metadata(fi.Attributes, fi.CreationTimeUtc, fi.LastWriteTimeUtc, fi.LastAccessTimeUtc);
+        UnixFileMode? mode = OperatingSystem.IsWindows() ? null : File.GetUnixFileMode(path);
+        return new Metadata(fi.Attributes, fi.CreationTimeUtc, fi.LastWriteTimeUtc, fi.LastAccessTimeUtc, mode);
     }
 
     /// <summary>
     /// Overwrites the contents of an existing file in place (same file object, so the security descriptor,
-    /// alternate data streams, owner and creation time stay as they are), then restores timestamps/attributes.
+    /// alternate data streams, owner and creation time stay as they are; on Linux/macOS the same inode, so
+    /// owner, group, permissions, hard links and extended attributes stay as they are), then restores
+    /// timestamps/attributes.
     /// </summary>
     public static void OverwriteInPlace(string path, byte[] content, bool preserveTimestamps)
     {
@@ -57,7 +68,7 @@ public static class SafeFile
             fs.Flush(true);
         }
         var meta = Capture(templatePath);
-        try { File.SetCreationTimeUtc(path, meta.CreationUtc); } catch (IOException) { }
+        if (CanSetCreationTime) try { File.SetCreationTimeUtc(path, meta.CreationUtc); } catch (IOException) { }
         Restore(path, meta, preserveTimestamps);
     }
 
@@ -71,10 +82,11 @@ public static class SafeFile
         try
         {
             File.SetAttributes(destination, meta.Attributes & ~FileAttributes.ReadOnly);
-            File.SetCreationTimeUtc(destination, meta.CreationUtc);
+            if (CanSetCreationTime) File.SetCreationTimeUtc(destination, meta.CreationUtc);
             File.SetLastWriteTimeUtc(destination, meta.LastWriteUtc);
             File.SetLastAccessTimeUtc(destination, meta.LastAccessUtc);
             File.SetAttributes(destination, meta.Attributes);
+            SetMode(destination, meta);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -106,6 +118,15 @@ public static class SafeFile
         }
     }
 
+    /// <summary>
+    /// Puts the exact permission bits back. File.SetAttributes only knows "read-only" and would
+    /// otherwise widen or narrow group/other write access on Linux and macOS.
+    /// </summary>
+    private static void SetMode(string path, Metadata meta)
+    {
+        if (meta.UnixMode is { } mode && !OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
+    }
+
     private static void Restore(string path, Metadata meta, bool preserveTimestamps)
     {
         try
@@ -115,6 +136,7 @@ public static class SafeFile
             if (preserveTimestamps) File.SetLastWriteTimeUtc(path, meta.LastWriteUtc);
             File.SetLastAccessTimeUtc(path, preserveTimestamps ? meta.LastAccessUtc : DateTime.UtcNow);
             File.SetAttributes(path, meta.Attributes);
+            SetMode(path, meta);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

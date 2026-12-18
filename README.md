@@ -46,7 +46,7 @@ FileChanger edits **surgically**:
 - **Saved lists** (`.dv3fr`): the pairs *and* the engine, options and filters are saved together. Saved or loaded lists appear under **Tools › Find & Replace** and on the start screen – selecting one switches the app to the right mode automatically.
 - **Safe output**: change in place with an automatic `_backup` (changed files only, or a full copy), or write changed copies to a separate file / folder / archive.
 - **Undo** (`Ctrl+Alt+Z`): every Replace and Replace All can be undone, step by step, back to the exact original bytes and timestamps. This works even with backups turned off, and later edits made by other programs are never overwritten without asking.
-- **Command line** (`dv3fc.exe`) with the same engine – and **Tools › Copy as Command Line** turns what you set up in the window into a ready-to-run command.
+- **Command line** (`dv3fc`, for Windows **and Linux**) with the same engine – and **Tools › Copy as Command Line** turns what you set up in the window into a ready-to-run command.
 - Drag & drop targets and lists, keyboard shortcuts, cancellable background jobs, activity log.
 
 <p align="center">
@@ -57,7 +57,7 @@ FileChanger edits **surgically**:
 
 ### Download / build
 
-Requirements: Windows 10 or 11 (x64). To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Requirements: Windows 10 or 11 (x64) for the desktop application. The command-line tool also runs on Linux (x64 and arm64), see [Linux](#linux). To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```powershell
 git clone https://github.com/May0rDav3/FileChanger.git
@@ -66,6 +66,23 @@ cd FileChanger
 ```
 
 `dist\Dv3FileChanger.exe` is the desktop application, `dist\dv3fc.exe` the command-line tool. Neither needs the .NET runtime to be installed.
+
+#### Linux
+
+The desktop application is Windows-only, but `dv3fc` runs on Linux with the same engine, rules and saved lists. Download `dv3fc-linux-x64.tar.gz` (or `-arm64`) from the release, or build it with [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-linux):
+
+```bash
+pwsh ./build.ps1 -Runtime linux-x64     # or linux-arm64, linux-musl-x64 (Alpine)
+sudo install -m 755 dist/dv3fc /usr/local/bin/
+dv3fc /etc/myapp -i "*.conf" -f "host=old" -r "host=new" --find-only
+```
+
+It is a single file with no dependencies – not even the .NET runtime or libicu – so it also suits minimal containers. On Linux:
+
+* Paths are **case-sensitive**: `Web.config` and `web.config` are separate files. (Include/exclude *patterns* still ignore case.)
+* Editing in place keeps the file's inode, so **owner, group, permissions, hard links and extended attributes are unchanged**. Backups and `-o` copies get the original permission bits and modification time.
+* For `.7z` install `7zip` (`7zz`) or `p7zip-full` (`7z`); for `.rar`, RARLAB's `rar`. They are found on `PATH`, or pass `--7z` / `--rar`.
+* Saved lists live in `~/.config/Dv3FileChanger` (override with `DV3_FILECHANGER_HOME`).
 
 Optional: install [7-Zip](https://www.7-zip.org/) to write back into `.7z` archives and [WinRAR](https://www.win-rar.com/) for `.rar` (a proprietary format). Both are found automatically. ZIP, TAR, `.tar.gz`, `.tar.bz2`, `.gz` and `.bz2` are edited natively and need nothing extra. Without them those archives can still be searched.
 
@@ -120,7 +137,7 @@ See **[docs/CLI.md](docs/CLI.md)** for every option, exit codes and JSON output.
 ```
 src/Dv3.FileChanger.Core   engine: encodings, matchers, surgical ZIP, archives, jobs (no UI)
 src/Dv3.FileChanger.App    WPF desktop application (Dv3FileChanger.exe)
-src/Dv3.FileChanger.Cli    command-line tool (dv3fc.exe)
+src/Dv3.FileChanger.Cli    command-line tool (dv3fc / dv3fc.exe – Windows and Linux)
 tests/                     xUnit tests (encodings, modes, filters, ZIP surgery, 7-Zip round trip)
 samples/                   demo data and example .dv3fr lists
 tools/make_assets.py       regenerates the logo/icon from assets/brand
