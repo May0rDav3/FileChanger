@@ -19,7 +19,7 @@
 
 Most find & replace tools re-save the whole file. That quietly changes encodings, strips byte-order marks,
 normalises line endings, bumps timestamps or – for archives – rebuilds the entire ZIP. For configuration files,
-packages and deployment artefacts that is often enough to break them.
+packages and deployment artifacts that is often enough to break them.
 
 FileChanger edits **surgically**:
 
